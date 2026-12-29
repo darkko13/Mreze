@@ -16,6 +16,8 @@ namespace Server
         const int TCP_PORT = 50002;
 
         static Dictionary<int, Parking> parkinzi = new Dictionary<int, Parking>();
+        static Dictionary<int, Zauzece> zauzeca = new Dictionary<int, Zauzece>(); // zadatak 3: Dictionary zahteva
+        static Random random = new Random();
 
         static void Main()
         {
@@ -42,8 +44,24 @@ namespace Server
             Console.WriteLine($"[TCP] Povezan klijent {klijent.RemoteEndPoint}");
             Posalji(klijent, StanjeParkinga()); // šalje se stanje parkinga
 
-            Console.WriteLine("Pritisnite Enter za kraj rada servera.");
-            Console.ReadLine();
+            string adresa = klijent.RemoteEndPoint.ToString();
+
+            // prima poruke od klijenta dok ne prekine vezu
+            while (true)
+            {
+                int n;
+                try { n = klijent.Receive(buffer); }
+                catch (SocketException) { n = 0; }
+
+                if (n == 0)
+                {
+                    Console.WriteLine($"[TCP] Klijent {adresa} je prekinuo vezu.");
+                    break;
+                }
+
+                string poruka = Encoding.UTF8.GetString(buffer, 0, n);
+                ObradiTcp(klijent, adresa, poruka);
+            }
 
             klijent.Close();
             tcpListen.Close();
@@ -68,6 +86,71 @@ namespace Server
             udp.SendTo(Encoding.UTF8.GetBytes(odgovor), posiljalac);
             Console.WriteLine($"[UDP] Prijava klijenta {posiljalac}, poslato: {odgovor}");
             return true;
+        }
+
+        // ================== TCP ==================
+        static void ObradiTcp(Socket klijent, string adresa, string poruka)
+        {
+            if (poruka.StartsWith("ZAUZMI|"))
+                Zauzmi(klijent, adresa, poruka.Substring("ZAUZMI|".Length));
+            else if (poruka.StartsWith("Oslobađam:"))
+                Oslobodi(klijent, poruka.Substring("Oslobađam:".Length));
+            else if (poruka == "STANJE")
+                Posalji(klijent, StanjeParkinga());
+            else
+                Posalji(klijent, "NEVALIDAN|Nepoznata komanda.");
+        }
+
+        // Zadatak 3
+        static void Zauzmi(Socket klijent, string adresa, string podaci)
+        {
+            Zauzece z;
+            try { z = Zauzece.Deserijalizuj(podaci); }
+            catch (Exception)
+            {
+                Posalji(klijent, "NEVALIDAN|Neispravan format zahteva.");
+                return;
+            }
+
+            Parking p = parkinzi[z.BrojParkinga];
+            p.Zauzeto += z.BrojMesta;
+
+            int id = NoviBrojZahteva();
+            zauzeca[id] = z;
+
+            Console.WriteLine($"[ZAUZETO] Zahtev #{id}: {z}");
+            Console.WriteLine("          " + p);
+            Posalji(klijent, $"OK|{id}|{z.BrojMesta}|{z.BrojMesta}");
+        }
+
+        // Zadatak 3
+        static void Oslobodi(Socket klijent, string tekst)
+        {
+            tekst = tekst.Trim().Trim('[', ']').Trim();
+            int id;
+            if (!int.TryParse(tekst, out id) || !zauzeca.ContainsKey(id))
+            {
+                Posalji(klijent, $"GRESKA|Ne postoji zahtev sa brojem {tekst}.");
+                return;
+            }
+
+            Zauzece z = zauzeca[id];
+            Parking p = parkinzi[z.BrojParkinga];
+            p.Zauzeto -= z.BrojMesta;
+            zauzeca.Remove(id);
+
+            Console.WriteLine($"[OSLOBOĐENO] Zahtev #{id}, {z.BrojMesta} mesta.");
+            Console.WriteLine("             " + p);
+            Posalji(klijent, $"OSLOBODJENO|{id}");
+        }
+
+        // Jedinstveni višecifreni broj zahteva
+        static int NoviBrojZahteva()
+        {
+            int id;
+            do { id = random.Next(100000, 1000000); }
+            while (zauzeca.ContainsKey(id));
+            return id;
         }
 
         static string StanjeParkinga()
