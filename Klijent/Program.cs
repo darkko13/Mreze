@@ -82,7 +82,7 @@ namespace Klijent
             tcp.Close();
         }
 
-        // Zadatak 3 i 4
+        // Zadatak 3 (+ 7)
         static void Zauzmi()
         {
             Zauzece z = new Zauzece
@@ -91,6 +91,19 @@ namespace Klijent
                 BrojMesta = UnosInt("Broj mesta: "),
                 VremeZauzimanja = DateTime.Now.ToString(Zauzece.FormatVremena, CultureInfo.InvariantCulture)
             };
+
+            // Zadatak 7: podaci o automobilu samo ako se zauzima jedno mesto
+            if (z.BrojMesta == 1)
+            {
+                Console.Write("Želite li da unesete podatke o automobilu? (d/n): ");
+                if ((Console.ReadLine() ?? "").Trim().ToLower() == "d")
+                {
+                    Console.Write("Proizvođač: "); z.Proizvodjac = Console.ReadLine();
+                    Console.Write("Model: "); z.Model = Console.ReadLine();
+                    Console.Write("Boja: "); z.Boja = Console.ReadLine();
+                    Console.Write("Registarski broj: "); z.Registracija = Console.ReadLine();
+                }
+            }
 
             Posalji("ZAUZMI|" + z.Serijalizuj());
             string[] odg = Primi().Split('|');
